@@ -1,4 +1,12 @@
-from PyQt5.QtWidgets import QMessageBox, QPushButton, QAbstractButton 
+from PyQt5.QtWidgets import (
+    QMessageBox, QPushButton, QFileDialog, QVBoxLayout
+)
+from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
+from matplotlib.figure import Figure
+
+from Modelo.Modelo import (
+    ArchivoCSV, ArchivoMAT, suma, resta, multiplicacion
+)
 
 
 class ControladorVentanas:
@@ -15,6 +23,18 @@ class ControladorVentanas:
         self.ventana_3d = ventana_3d
         self.ventana_csv = ventana_csv
         self.ventana_mat = ventana_mat
+        self.lienzos_csv = {}
+
+        self.marcos_csv = {
+            "stem": self.ventana_csv.graficaStemFrame,
+            "histograma": self.ventana_csv.graficaHistogramaFrame,
+            "scatter": self.ventana_csv.graficaScatterFrame,
+            "diferencia": self.ventana_csv.graficaDiferenciaFrame
+        }
+
+        for marco in self.marcos_csv.values():
+            marco.setLayout(QVBoxLayout())
+            marco.layout().setContentsMargins(0, 0, 0, 0)
 
         self.ventana_bienvenida.comenzarButton.clicked.connect(self.abrir_login)
         self.ventana_login.loginButton.clicked.connect(self.iniciar_sesion)
@@ -24,6 +44,10 @@ class ControladorVentanas:
         self.ventana_menu.btnReconstruccion3D.clicked.connect(self.abrir_3d)
 
         self.ventana_menu.analizarGraficasCSVButton.clicked.connect(self.abrir_csv)
+        self.ventana_csv.generarStemButton.clicked.connect(self.generar_stem)
+        self.ventana_csv.generarHistogramaButton.clicked.connect(self.generar_histograma)
+        self.ventana_csv.generarScatterButton.clicked.connect(self.generar_scatter)
+        self.ventana_csv.calcularDiferenciaButton.clicked.connect(self.generar_diferencia)
         self.ventana_menu.abrirAnalisisMATButton.clicked.connect(self.abrir_mat)
 
         self.ventana_dicom.btnVolver.clicked.connect(self.ventana_dicom.close)
@@ -111,8 +135,39 @@ class ControladorVentanas:
 
 
     def abrir_csv(self):
-        self.ventana_menu.hide()
-        self.ventana_csv.show()
+        ruta, _ = QFileDialog.getOpenFileName(
+            self.ventana_csv,
+            "Seleccionar archivo CSV",
+            "",
+            "Archivos CSV (*.csv);;Archivos Excel (*.xlsx)"
+        )
+
+        if not ruta:
+            return
+
+        try:
+            self.archivo_csv = ArchivoCSV(ruta)
+
+            canales = self.archivo_csv.verCanales()
+
+            combos = [
+                self.ventana_csv.canalStemComboBox,
+                self.ventana_csv.canalHistogramaComboBox,
+                self.ventana_csv.columnaXScatterComboBox,
+                self.ventana_csv.columnaYScatterComboBox,
+                self.ventana_csv.canalIzquierdoComboBox,
+                self.ventana_csv.canalDerechoComboBox
+            ]
+
+            for combo in combos:
+                combo.clear()
+                combo.addItems(canales)
+
+            self.ventana_menu.hide()
+            self.ventana_csv.show()
+
+        except Exception as error:
+            QMessageBox.warning(self.ventana_menu, "Error", str(error))
 
 
     def abrir_mat(self):
@@ -125,3 +180,73 @@ class ControladorVentanas:
     def volver_login(self):
         self.ventana_menu.hide()
         self.ventana_login.show()
+
+    
+    def mostrar_grafica(self, nombre, titulo, dibujar):
+        marco = self.marcos_csv[nombre]
+
+        while marco.layout().count():
+            elemento = marco.layout().takeAt(0)
+            widget = elemento.widget()
+            if widget:
+                widget.deleteLater()
+
+        figura = Figure()
+        lienzo = FigureCanvas(figura)
+        eje = figura.add_subplot(111)
+
+        dibujar(eje)
+        eje.set_title(titulo)
+        figura.tight_layout()
+
+        marco.layout().addWidget(lienzo)
+        self.lienzos_csv[nombre] = lienzo
+
+    def generar_stem(self):
+        canal = self.ventana_csv.canalStemComboBox.currentText()
+        tabla = self.archivo_csv.verTabla()
+
+        self.mostrar_grafica(
+            "stem", "Gráfica de tallos",
+            lambda ax: (
+                ax.stem(tabla.index, tabla[canal]),
+                ax.axvline(0, color="red", linestyle="--")
+            )
+        )
+
+    def generar_histograma(self):
+        canal = self.ventana_csv.canalHistogramaComboBox.currentText()
+        tabla = self.archivo_csv.verTabla()
+
+        self.mostrar_grafica(
+            "histograma", "Histograma",
+            lambda ax: ax.hist(tabla[canal].dropna(), bins=30)
+        )
+
+    def generar_scatter(self):
+        x = self.ventana_csv.columnaXScatterComboBox.currentText()
+        y = self.ventana_csv.columnaYScatterComboBox.currentText()
+        tabla = self.archivo_csv.verTabla()
+
+        self.mostrar_grafica(
+            "scatter", "Gráfica de dispersión",
+            lambda ax: ax.scatter(tabla[x], tabla[y])
+        )
+
+    def generar_diferencia(self):
+        izquierdo = self.ventana_csv.canalIzquierdoComboBox.currentText()
+        derecho = self.ventana_csv.canalDerechoComboBox.currentText()
+
+        if izquierdo == derecho:
+            QMessageBox.warning(self.ventana_csv, "Error",
+                                "Selecciona dos canales diferentes.")
+            return
+
+        diferencia = self.archivo_csv.diferenciaInterhemisferica(
+            izquierdo, derecho, "Diferencia"
+        )
+
+        self.mostrar_grafica(
+            "diferencia", "Diferencia interhemisférica",
+            lambda ax: ax.plot(diferencia.index, diferencia.values)
+        )
