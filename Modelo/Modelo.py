@@ -7,7 +7,33 @@ import numpy as np
 import pandas as pd
 import scipy.io as sio
 
-FS = 250
+FS = 250                  
+LIMITE_VOXELES = 32_000_000
+
+
+def remuestrearVolumen(matriz, base):
+    """Remuestreo lineal de una rejilla regular a ejes LPS (Z,Y,X).
+    base: columnas de desplazamiento físico por índice Z,Y,X, en mm.
+    """
+    from scipy.ndimage import affine_transform
+    from itertools import product
+    base = np.asarray(base, dtype=float)
+    if not np.isfinite(base).all() or abs(np.linalg.det(base)) < 1e-10:
+        raise ValueError('Geometría espacial inválida')
+    paso = np.min(np.linalg.norm(base, axis=0))
+    esquinas = np.array(list(product(*[(0, n-1) for n in matriz.shape]))) @ base.T
+    minimo, maximo = esquinas.min(axis=0), esquinas.max(axis=0)
+    forma = np.ceil((maximo-minimo)/paso).astype(int)+1
+    
+    while int(np.prod(forma, dtype=np.int64)) > LIMITE_VOXELES:
+        paso *= 1.15
+        forma = np.ceil((maximo-minimo)/paso).astype(int)+1
+    destino = np.array([[0,0,paso],[0,paso,0],[paso,0,0]])
+    inversa = np.linalg.inv(base)
+    salida = affine_transform(matriz.astype(np.float32, copy=False), inversa @ destino,
+                              offset=inversa @ minimo, output_shape=tuple(forma[::-1]),
+                              order=1, mode='constant', cval=float(np.min(matriz)), prefilter=False)
+    return salida, (float(paso),)*3
 
 
 def suma(a, b, c, d):
@@ -240,14 +266,16 @@ class ArchivoMAT:
 class SerieDicom:
     ORIENTACIONES = ('transversal', 'coronal', 'sagital')
 
-    def __init__(self, nombre, ruta):
+    def __init__(self, nombre, ruta, corregirOblicuidad=False):
         self.__nombre = nombre
+        self.__corregir = corregirOblicuidad
         self.__avisos = []
         self.__meta = {}
         self.__paciente = 'No disponible'
         self.__modalidad = ''
         self.__filas = None
         self.__columnas = None
+        self.__cortes = None
         ruta = Path(ruta)
         if ruta.is_dir():
             self.__cargarCarpeta(ruta)
@@ -257,6 +285,8 @@ class SerieDicom:
             self.__cargarImagen(ruta)
         if self.__matriz.ndim != 3:
             raise ValueError('Se requieren cortes 2D de un solo canal')
+        if self.__cortes is None:
+            self.__cortes = self.__matriz.shape[0]
         if self.__filas is None:
             self.__filas = self.__matriz.shape[1]
             self.__columnas = self.__matriz.shape[2]
@@ -336,6 +366,17 @@ class SerieDicom:
             direcciones = np.stack([normal, orient[3:], orient[:3]])
             ejes = np.argmax(np.abs(direcciones), axis=1)
             ortogonal = len(set(ejes)) == 3 and np.allclose(np.max(np.abs(direcciones), axis=1), 1, atol=0.001)
+        if tienePosicion:
+            if len(datasets) > 1:
+                origenes = np.asarray([d.ImagePositionPatient for d in datasets], dtype=float)
+                delta = np.median(np.diff(origenes, axis=0), axis=0)
+                if not np.allclose(np.diff(origenes, axis=0), delta, atol=0.05, rtol=0.01) or np.dot(delta, normal) <= 0:
+                    raise ValueError('Posiciones de cortes irregulares o duplicadas')
+            else:
+                delta = normal * esp
+            if any(not np.allclose(d.get('PixelSpacing', ps), ps, atol=0.001) for d in datasets):
+                raise ValueError('Espaciado de píxel variable entre cortes')
+            ortogonal = ortogonal and np.allclose(delta, normal*esp, atol=0.001) and np.allclose(direcciones, np.eye(3)[ejes]*np.sign(direcciones[np.arange(3),ejes])[:,None], atol=0.001)
         if ortogonal:
             orden = [list(ejes).index(i) for i in (2, 1, 0)]
             espacios = np.array([esp, ps[0], ps[1]])[orden]
@@ -344,10 +385,18 @@ class SerieDicom:
                 if direcciones[j, ejes[j]] < 0:
                     matriz = np.flip(matriz, axis=i)
             self.__voxel = (float(espacios[1]), float(espacios[2]), float(espacios[0]))
+            if orden != [0, 1, 2]:
+                self.__avisos.append('La adquisición no es axial: se reorientó a planos anatómicos (solo se permutan ejes, sin interpolar)')
         else:
-            if tienePosicion:
-                raise ValueError('Serie oblicua: requiere remuestreo espacial')
             self.__voxel = (ps[0], ps[1], esp)
+            if tienePosicion and self.__corregir:
+                matriz, self.__voxel = remuestrearVolumen(matriz, np.column_stack((delta, orient[3:]*ps[0], orient[:3]*ps[1])))
+                self.__avisos.append('Serie oblicua remuestreada a ejes anatómicos mediante interpolación lineal')
+            elif tienePosicion:
+                # Los cortes se apilan tal como se adquirieron (sin interpolar), como en el Parcial 3.
+                inclinacion = float(np.degrees(np.arccos(np.clip(np.max(np.abs(direcciones), axis=1).min(), 0, 1))))
+                self.__avisos.append('Serie inclinada unos {:.1f} grados respecto a los ejes anatómicos: '
+                                     'los cortes se muestran en el plano de adquisición, sin interpolar'.format(inclinacion))
 
         self.__matriz = matriz
         self.__meta = {k: str(ref.get(k, 'No disponible')) for k in ('PatientID','PatientSex','PatientBirthDate','StudyDate','StudyDescription','InstitutionName')}
@@ -355,6 +404,7 @@ class SerieDicom:
         self.__modalidad = str(ref.get('Modality', ''))
         self.__filas = int(ref.Rows)
         self.__columnas = int(ref.Columns)
+        self.__cortes = len(datasets)
 
     def __unaSerie(self, datasets):
         series = {}
@@ -377,10 +427,12 @@ class SerieDicom:
             raise ValueError('El NIFTI debe ser un volumen 3D')
         m = img.affine[:3, :3]
         if not np.allclose(m, np.diag(np.diag(m)), atol=0.001):
-            raise ValueError('NIFTI oblicuo: requiere remuestreo espacial')
-        x, y, z = img.header.get_zooms()[:3]
-        self.__matriz = a[::-1, ::-1, :].transpose(2, 1, 0)
-        self.__voxel = (float(y), float(x), float(z))
+            self.__matriz, self.__voxel = remuestrearVolumen(a.transpose(2,1,0), (np.diag([-1,-1,1]) @ m)[:, ::-1])
+            self.__avisos.append('NIFTI oblicuo remuestreado mediante interpolación lineal')
+        else:
+            x, y, z = img.header.get_zooms()[:3]
+            self.__matriz = a[::-1, ::-1, :].transpose(2, 1, 0)
+            self.__voxel = (float(y), float(x), float(z))
         self.__modalidad = 'NIFTI'
 
     def __cargarImagen(self, ruta):
@@ -435,13 +487,18 @@ class SerieDicom:
         return self.__volumen.shape[self.ORIENTACIONES.index(orientacion)]
 
     def verInformacion(self):
+        """Datos del dataset como diccionario (se muestra en la tabla y se guarda en la base de datos)."""
+        a, l, w = [round(float(v), 4) for v in self.__voxel]
+        ae, le, we = [round(float(v), 4) for v in self.__voxelEscalado]
         return {'Paciente': self.__paciente,
                 'Modalidad': self.__modalidad,
                 'Filas': self.__filas,
                 'Columnas': self.__columnas,
-                'Voxel original': self.__voxel,
-                'Voxel escalado': self.__voxelEscalado,
-                'Volumen': self.__volumen.shape, **self.__meta}
+                'Cortes adquiridos': int(self.__cortes),
+                'Voxel alto (mm)': a, 'Voxel largo (mm)': l, 'Voxel ancho (mm)': w,
+                'Voxel escalado alto (mm)': ae, 'Voxel escalado largo (mm)': le, 'Voxel escalado ancho (mm)': we,
+                'Matriz original': tuple(int(n) for n in self.__matriz.shape),
+                'Volumen escalado x2': tuple(int(n) for n in self.__volumen.shape), **self.__meta}
 
     # ---------------- procesamiento ----------------
     def verCorte(self, orientacion, indice, angulo=0):
