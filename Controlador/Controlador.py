@@ -7,6 +7,8 @@ class ControladorVentanas:
         self.ventana_bienvenida = ventana_bienvenida
         self.ventana_login = ventana_login
         self.base_datos = base_datos
+        self.id_usuario = None
+        self.rol_usuario = None
         self.ventana_menu = ventana_menu
         self.ventana_dicom = ventana_dicom
         self.ventana_procesamiento = ventana_procesamiento
@@ -57,6 +59,9 @@ class ControladorVentanas:
             datos = self.base_datos.ingresar(nombre, clave)
 
             id_usuario, nombre, rol, fecha = datos
+
+            self.id_usuario = id_usuario
+            self.rol_usuario = rol
 
             self.ventana_menu.usuarioTextoLabel.setText(nombre)
             self.ventana_menu.rolTextoLabel.setText(rol)
