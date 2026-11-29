@@ -500,22 +500,45 @@ class SerieDicom:
                 'Matriz original': tuple(int(n) for n in self.__matriz.shape),
                 'Volumen escalado x2': tuple(int(n) for n in self.__volumen.shape), **self.__meta}
 
-    # ---------------- procesamiento ----------------
+
+# ---------------- procesamiento ----------------
     def verCorte(self, orientacion, indice, angulo=0):
-        """Devuelve (corte en uint8, aspect) del plano elegido. Si hay angulo, rota el corte."""
+        """Devuelve el corte corregido y su proporción física."""
         eje = self.ORIENTACIONES.index(orientacion)
+
         if not 0 <= indice < self.__volumen.shape[eje]:
-            raise ValueError('El corte {} no existe en el plano {}'.format(indice, orientacion))
-        corte = normalizarUint8(np.take(self.__volumen, indice, axis=eje))
+            raise ValueError(
+                'El corte {} no existe en el plano {}'.format(indice, orientacion)
+            )
+
+        corte = normalizarUint8(
+            np.take(self.__volumen, indice, axis=eje)
+        )
+
         y, x, z = self.__voxelEscalado
         alto, ancho = [(y, x), (z, x), (z, y)][eje]
+
+        corte = cv2.resize(
+            corte,
+            (
+                corte.shape[1],
+                max(1, round(corte.shape[0] * alto / ancho))
+            )
+        )
+
         if angulo:
-            corte = cv2.resize(corte, (corte.shape[1], max(1, round(corte.shape[0] * alto / ancho))))
-            alto = ancho
             h, w = corte.shape
-            giro = cv2.getRotationMatrix2D(((w - 1) / 2, (h - 1) / 2), angulo, 1)
+
+            giro = cv2.getRotationMatrix2D(
+                ((w - 1) / 2, (h - 1) / 2),
+                angulo,
+                1
+            )
+
             corte = cv2.warpAffine(corte, giro, (w, h))
+
         return corte, alto / ancho
+
 
     def ecualizarCorte(self, corte):
         return cv2.equalizeHist(normalizarUint8(corte))
