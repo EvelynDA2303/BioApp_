@@ -194,9 +194,9 @@ QWidget#tabStemCSV {
       <property name="geometry">
        <rect>
         <x>15</x>
-        <y>15</y>
+        <y>10</y>
         <width>870</width>
-        <height>100</height>
+        <height>70</height>
        </rect>
       </property>
       <property name="styleSheet">
@@ -238,7 +238,7 @@ QWidget#tabStemCSV {
        <property name="geometry">
         <rect>
          <x>20</x>
-         <y>50</y>
+         <y>30</y>
          <width>130</width>
          <height>25</height>
         </rect>
@@ -260,9 +260,9 @@ QWidget#tabStemCSV {
        <property name="geometry">
         <rect>
          <x>160</x>
-         <y>50</y>
+         <y>33</y>
          <width>291</width>
-         <height>32</height>
+         <height>27</height>
         </rect>
        </property>
        <property name="styleSheet">
@@ -291,7 +291,7 @@ QComboBox QAbstractItemView {
        <property name="geometry">
         <rect>
          <x>570</x>
-         <y>40</y>
+         <y>15</y>
          <width>220</width>
          <height>40</height>
         </rect>
@@ -325,9 +325,9 @@ QPushButton:pressed {
       <property name="geometry">
        <rect>
         <x>15</x>
-        <y>130</y>
+        <y>85</y>
         <width>870</width>
-        <height>255</height>
+        <height>305</height>
        </rect>
       </property>
       <property name="styleSheet">
@@ -405,9 +405,9 @@ QPushButton:pressed {
       <property name="geometry">
        <rect>
         <x>15</x>
-        <y>15</y>
+        <y>10</y>
         <width>870</width>
-        <height>100</height>
+        <height>70</height>
        </rect>
       </property>
       <property name="styleSheet">
@@ -449,7 +449,7 @@ QPushButton:pressed {
        <property name="geometry">
         <rect>
          <x>25</x>
-         <y>55</y>
+         <y>34</y>
          <width>181</width>
          <height>25</height>
         </rect>
@@ -471,9 +471,9 @@ QPushButton:pressed {
        <property name="geometry">
         <rect>
          <x>220</x>
-         <y>50</y>
+         <y>34</y>
          <width>250</width>
-         <height>32</height>
+         <height>27</height>
         </rect>
        </property>
        <property name="styleSheet">
@@ -502,7 +502,7 @@ QComboBox QAbstractItemView {
        <property name="geometry">
         <rect>
          <x>610</x>
-         <y>48</y>
+         <y>20</y>
          <width>220</width>
          <height>40</height>
         </rect>
@@ -536,9 +536,9 @@ QPushButton:pressed {
       <property name="geometry">
        <rect>
         <x>15</x>
-        <y>130</y>
+        <y>85</y>
         <width>870</width>
-        <height>258</height>
+        <height>305</height>
        </rect>
       </property>
       <property name="styleSheet">
@@ -613,9 +613,9 @@ QPushButton:pressed {
       <property name="geometry">
        <rect>
         <x>15</x>
-        <y>15</y>
+        <y>10</y>
         <width>870</width>
-        <height>150</height>
+        <height>70</height>
        </rect>
       </property>
       <property name="styleSheet">
@@ -656,8 +656,8 @@ QPushButton:pressed {
       <widget class="QLabel" name="columnaXScatterLabel">
        <property name="geometry">
         <rect>
-         <x>25</x>
-         <y>55</y>
+         <x>10</x>
+         <y>35</y>
          <width>155</width>
          <height>25</height>
         </rect>
@@ -678,8 +678,8 @@ QPushButton:pressed {
       <widget class="QLabel" name="columnaYScatterLabel">
        <property name="geometry">
         <rect>
-         <x>25</x>
-         <y>105</y>
+         <x>270</x>
+         <y>35</y>
          <width>141</width>
          <height>25</height>
         </rect>
@@ -700,10 +700,10 @@ QPushButton:pressed {
       <widget class="QComboBox" name="columnaXScatterComboBox">
        <property name="geometry">
         <rect>
-         <x>185</x>
-         <y>52</y>
-         <width>250</width>
-         <height>30</height>
+         <x>160</x>
+         <y>35</y>
+         <width>100</width>
+         <height>27</height>
         </rect>
        </property>
        <property name="styleSheet">
@@ -731,10 +731,10 @@ QComboBox QAbstractItemView {
       <widget class="QComboBox" name="columnaYScatterComboBox">
        <property name="geometry">
         <rect>
-         <x>185</x>
-         <y>102</y>
-         <width>250</width>
-         <height>32</height>
+         <x>420</x>
+         <y>35</y>
+         <width>100</width>
+         <height>27</height>
         </rect>
        </property>
        <property name="styleSheet">
@@ -763,7 +763,7 @@ QComboBox QAbstractItemView {
        <property name="geometry">
         <rect>
          <x>560</x>
-         <y>65</y>
+         <y>15</y>
          <width>270</width>
          <height>45</height>
         </rect>
@@ -797,9 +797,9 @@ QPushButton:pressed {
       <property name="geometry">
        <rect>
         <x>15</x>
-        <y>180</y>
+        <y>85</y>
         <width>870</width>
-        <height>211</height>
+        <height>305</height>
        </rect>
       </property>
       <property name="styleSheet">
@@ -818,8 +818,8 @@ QPushButton:pressed {
       <widget class="QLabel" name="mensajeGraficaScatterLabel">
        <property name="geometry">
         <rect>
-         <x>320</x>
-         <y>80</y>
+         <x>30</x>
+         <y>140</y>
          <width>840</width>
          <height>35</height>
         </rect>
@@ -835,6 +835,9 @@ QPushButton:pressed {
        </property>
        <property name="text">
         <string>LA GRÁFICA SCATTER SE MOSTRARÁ AQUÍ</string>
+       </property>
+       <property name="alignment">
+        <set>Qt::AlignCenter</set>
        </property>
       </widget>
      </widget>
@@ -874,9 +877,9 @@ QPushButton:pressed {
       <property name="geometry">
        <rect>
         <x>15</x>
-        <y>15</y>
+        <y>10</y>
         <width>870</width>
-        <height>150</height>
+        <height>70</height>
        </rect>
       </property>
       <property name="styleSheet">
@@ -917,8 +920,8 @@ QPushButton:pressed {
       <widget class="QLabel" name="canalIzquierdoLabel">
        <property name="geometry">
         <rect>
-         <x>25</x>
-         <y>55</y>
+         <x>20</x>
+         <y>35</y>
          <width>130</width>
          <height>25</height>
         </rect>
@@ -939,10 +942,10 @@ QPushButton:pressed {
       <widget class="QComboBox" name="canalIzquierdoComboBox">
        <property name="geometry">
         <rect>
-         <x>165</x>
-         <y>52</y>
-         <width>250</width>
-         <height>32</height>
+         <x>410</x>
+         <y>35</y>
+         <width>100</width>
+         <height>27</height>
         </rect>
        </property>
        <property name="styleSheet">
@@ -970,8 +973,8 @@ QComboBox QAbstractItemView {
       <widget class="QLabel" name="canalDerechoLabel">
        <property name="geometry">
         <rect>
-         <x>25</x>
-         <y>105</y>
+         <x>290</x>
+         <y>35</y>
          <width>130</width>
          <height>25</height>
         </rect>
@@ -992,10 +995,10 @@ QComboBox QAbstractItemView {
       <widget class="QComboBox" name="canalDerechoComboBox">
        <property name="geometry">
         <rect>
-         <x>165</x>
-         <y>102</y>
-         <width>250</width>
-         <height>32</height>
+         <x>140</x>
+         <y>35</y>
+         <width>100</width>
+         <height>27</height>
         </rect>
        </property>
        <property name="styleSheet">
@@ -1024,7 +1027,7 @@ QComboBox QAbstractItemView {
        <property name="geometry">
         <rect>
          <x>560</x>
-         <y>65</y>
+         <y>15</y>
          <width>270</width>
          <height>45</height>
         </rect>
@@ -1058,9 +1061,9 @@ QPushButton:pressed {
       <property name="geometry">
        <rect>
         <x>15</x>
-        <y>180</y>
+        <y>87</y>
         <width>870</width>
-        <height>211</height>
+        <height>305</height>
        </rect>
       </property>
       <property name="styleSheet">
