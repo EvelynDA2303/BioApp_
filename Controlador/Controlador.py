@@ -1,5 +1,7 @@
+import os
+
 from PyQt5.QtWidgets import (
-    QMessageBox, QPushButton, QFileDialog, QVBoxLayout
+    QMessageBox, QPushButton, QFileDialog, QVBoxLayout, QTableWidgetItem
 )
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
@@ -23,6 +25,8 @@ class ControladorVentanas:
         self.ventana_3d = ventana_3d
         self.ventana_csv = ventana_csv
         self.ventana_mat = ventana_mat
+        self.archivo_csv = None
+        self.archivo_mat = None
         self.lienzos_csv = {}
 
         self.marcos_csv = {
@@ -61,6 +65,12 @@ class ControladorVentanas:
         self.ventana_csv.generarScatterButton.clicked.connect(self.generar_scatter)
         self.ventana_csv.calcularDiferenciaButton.clicked.connect(self.generar_diferencia)
         self.ventana_menu.abrirAnalisisMATButton.clicked.connect(self.abrir_mat)
+
+        self.ventana_menu.cargarArchivoButton.clicked.connect(self.seleccionar_archivo_senales)
+
+        self.ventana_menu.infoCSVButton.clicked.connect(self.mostrar_info_csv)
+
+        self.ventana_menu.describeCSVButton.clicked.connect(self.mostrar_descripcion_csv)
 
         self.ventana_mat.generarOperacionesMATButton.clicked.connect(self.generar_operaciones_mat)
         self.ventana_mat.calcularEstadisticaMATButton.clicked.connect(self.generar_estadisticas_mat)
@@ -158,19 +168,24 @@ class ControladorVentanas:
 
 
     def abrir_csv(self):
-        ruta, _ = QFileDialog.getOpenFileName(
-            self.ventana_csv,
-            "Seleccionar archivo CSV",
-            "",
-            "Archivos CSV (*.csv);;Archivos Excel (*.xlsx)"
-        )
+        if self.archivo_csv is None:
+            ruta, _ = QFileDialog.getOpenFileName(
+                self.ventana_csv,
+                "Seleccionar archivo CSV",
+                "",
+                "Archivos CSV (*.csv);;Archivos Excel (*.xlsx)"
+            )
 
-        if not ruta:
-            return
+            if not ruta:
+                return
+
+            try:
+                self.archivo_csv = ArchivoCSV(ruta)
+            except Exception as error:
+                QMessageBox.warning(self.ventana_menu, "Error", str(error))
+                return
 
         try:
-            self.archivo_csv = ArchivoCSV(ruta)
-
             canales = self.archivo_csv.verCanales()
 
             combos = [
@@ -192,31 +207,124 @@ class ControladorVentanas:
         except Exception as error:
             QMessageBox.warning(self.ventana_menu, "Error", str(error))
 
-
     
     def abrir_mat(self):
+        if self.archivo_mat is None:
+            ruta, _ = QFileDialog.getOpenFileName(
+                self.ventana_mat,
+                "Seleccionar archivo MAT",
+                "",
+                "Archivos MAT (*.mat)"
+            )
+
+            if not ruta:
+                return
+
+            try:
+                self.archivo_mat = ArchivoMAT(ruta)
+            except Exception as error:
+                QMessageBox.warning(self.ventana_menu, "Error", str(error))
+                return
+
+        combo = self.ventana_mat.claveMATComboBox
+        combo.clear()
+        combo.addItems(self.archivo_mat.verLlaves())
+
+        self.ventana_menu.hide()
+        self.ventana_mat.show()
+
+    def seleccionar_archivo_senales(self):
         ruta, _ = QFileDialog.getOpenFileName(
-            self.ventana_mat,
-            "Seleccionar archivo MAT",
+            self.ventana_menu,
+            "Seleccionar archivo",
             "",
-            "Archivos MAT (*.mat)"
+            "Archivos de señales (*.csv *.xlsx *.mat)"
         )
 
         if not ruta:
             return
 
         try:
-            self.archivo_mat = ArchivoMAT(ruta)
+            extension = os.path.splitext(ruta)[1].lower()
 
-            combo = self.ventana_mat.claveMATComboBox
-            combo.clear()
-            combo.addItems(self.archivo_mat.verLlaves())
+            self.archivo_csv = None
+            self.archivo_mat = None
 
-            self.ventana_menu.hide()
-            self.ventana_mat.show()
+            if extension in [".csv", ".xlsx"]:
+                self.archivo_csv = ArchivoCSV(ruta)
+
+                self.ventana_menu.archivoSeleccionadoLabel.setText(
+                    os.path.basename(ruta)
+                )
+                self.ventana_menu.estadoCargaLabel.setText(
+                    "ESTADO: ARCHIVO CARGADO CORRECTAMENTE"
+                )
+
+            elif extension == ".mat":
+                self.archivo_mat = ArchivoMAT(ruta)
+
+                combo = self.ventana_mat.claveMATComboBox
+                combo.clear()
+                combo.addItems(self.archivo_mat.verLlaves())
+
+                self.ventana_menu.archivoMATLabel.setText(
+                    os.path.basename(ruta)
+                )
+                self.ventana_menu.estadoCargaLabel.setText(
+                    "ESTADO: ARCHIVO CARGADO CORRECTAMENTE"
+                )
 
         except Exception as error:
             QMessageBox.warning(self.ventana_menu, "Error", str(error))
+
+    def llenar_tabla_csv(self, filas):
+        tabla = self.ventana_menu.tablaResultadosCSV
+        tabla.setRowCount(len(filas))
+
+        for i, (campo, resultado) in enumerate(filas):
+            tabla.setItem(i, 0, QTableWidgetItem(str(campo)))
+            tabla.setItem(i, 1, QTableWidgetItem(str(resultado)))
+
+    def mostrar_info_csv(self):
+        if self.archivo_csv is None:
+            QMessageBox.warning(
+                self.ventana_menu,
+                "Archivo CSV",
+                "Primero selecciona un archivo CSV en la pestaña Archivos."
+            )
+            return
+
+        tabla = self.archivo_csv.verTabla()
+
+        filas = [
+            ("Cantidad de filas", len(tabla)),
+            ("Cantidad de columnas", len(tabla.columns) + 1),
+            ("Canales disponibles", ", ".join(self.archivo_csv.verCanales())),
+            ("Condiciones", ", ".join(map(str, self.archivo_csv.verCondiciones())))
+        ]
+
+        self.llenar_tabla_csv(filas)
+
+    def mostrar_descripcion_csv(self):
+        if self.archivo_csv is None:
+            QMessageBox.warning(
+                self.ventana_menu,
+                "Archivo CSV",
+                "Primero selecciona un archivo CSV en la pestaña Archivos."
+            )
+            return
+
+        descripcion = self.archivo_csv.verTabla().describe()
+        filas = []
+
+        for canal in descripcion.columns:
+            for estadistico in descripcion.index:
+                filas.append((
+                    f"{canal} - {estadistico}",
+                    round(descripcion.loc[estadistico, canal], 4)
+                ))
+
+        self.llenar_tabla_csv(filas)
 
     def mostrar_menu(self):
         self.ventana_menu.show()
