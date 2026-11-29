@@ -1,5 +1,6 @@
 import os
 import cv2
+import numpy as np
 
 from PyQt5.QtWidgets import (
     QMessageBox, QPushButton, QFileDialog, QVBoxLayout,
@@ -122,16 +123,39 @@ class ControladorVentanas:
         self.guardar_imagen
         )
 
+        #ROTACIÓN
         self.ventana_procesamiento.dialAngulo.valueChanged.connect(
-        lambda valor: self.ventana_procesamiento.valorAnguloLabel.setText(
-        f"{valor}°"
-        )
+        self.actualizar_control_angulo
         )
 
+        # UMBRALIZACIÓN
         self.ventana_procesamiento.dialUmbral.valueChanged.connect(
-        lambda valor: self.ventana_procesamiento.valorUmbral.setText(
-        str(valor)
+        self.actualizar_control_umbral
         )
+
+        # KERNEL
+        self.ventana_procesamiento.spinKernel.valueChanged.connect(
+        self.actualizar_procesamiento_en_vivo
+        )
+
+        # CAMBIO DE OPERACIÓN
+        self.ventana_procesamiento.cmbOperacion.currentTextChanged.connect(
+        self.actualizar_procesamiento_en_vivo
+        )
+
+        # MÉTODO DE BINARIZACIÓN
+        self.ventana_procesamiento.cmbMetodoBinarizacion.currentTextChanged.connect(
+        self.actualizar_procesamiento_en_vivo
+        )
+
+        # PLANO DE ECUALIZACIÓN
+        self.ventana_procesamiento.cmbPlanoEcualizacion.currentTextChanged.connect(
+        self.actualizar_procesamiento_en_vivo
+        )
+
+        # NÚMERO DE CORTE
+        self.ventana_procesamiento.spinBoxcorte.valueChanged.connect(
+        self.actualizar_procesamiento_en_vivo
         )
 
         for boton in self.ventana_menu.findChildren(QPushButton, "btnCerrar"):
@@ -815,29 +839,64 @@ class ControladorVentanas:
 
         ventana.show()
 
+    def actualizar_control_angulo(self, valor):
+        v = self.ventana_procesamiento
+
+        v.valorAnguloLabel.setText(f"{valor}°")
+
+        if v.cmbOperacion.currentText() == "Rotación":
+            self.aplicar_procesamiento()
+
+
+    def actualizar_control_umbral(self, valor):
+        v = self.ventana_procesamiento
+
+        v.valorUmbral.setText(str(valor))
+
+        if v.cmbOperacion.currentText() == "Umbralización":
+            self.aplicar_procesamiento()
+
+
+    def actualizar_procesamiento_en_vivo(self, *args):
+        if self.imagen_original_procesamiento is not None:
+            self.aplicar_procesamiento()
+
     def aplicar_procesamiento(self):
         try:
             v = self.ventana_procesamiento
             operacion = v.cmbOperacion.currentText()
-
             imagen = self.imagen_original_procesamiento.copy()
 
             if operacion == "Escala de grises":
                 resultado = imagen.copy()
 
             elif operacion == "Rotación":
-                angulo = v.dialAngulo.value()
+                angulo = float(v.dialAngulo.value())
                 alto, ancho = imagen.shape
-
+                centro = (ancho / 2, alto / 2)
                 matriz = cv2.getRotationMatrix2D(
-                    (ancho / 2, alto / 2), angulo, 1
+                    centro, angulo, 1.0
                 )
 
+                coseno = abs(matriz[0, 0])
+                seno = abs(matriz[0, 1])
+                nuevo_ancho = int(alto * seno + ancho * coseno)
+
+                nuevo_alto = int(alto * coseno + ancho * seno)
+
+                matriz[0, 2] += nuevo_ancho / 2 - centro[0]
+                matriz[1, 2] += nuevo_alto / 2 - centro[1]
+
                 resultado = cv2.warpAffine(
-                    imagen, matriz, (ancho, alto)
+                    imagen,
+                    matriz,
+                    (nuevo_ancho, nuevo_alto),
+                    flags=cv2.INTER_LINEAR,
+                    borderValue=0
                 )
 
             elif operacion == "Umbralización":
+
                 metodos = {
                     "Binaria": cv2.THRESH_BINARY,
                     "Binaria invertida": cv2.THRESH_BINARY_INV,
@@ -846,31 +905,49 @@ class ControladorVentanas:
                     "Truncar": cv2.THRESH_TRUNC
                 }
 
-                metodo = metodos[v.cmbMetodoBinarizacion.currentText()]
-                umbral = v.dialUmbral.value()
+                nombre_metodo = v.cmbMetodoBinarizacion.currentText()
+                metodo = metodos[nombre_metodo]
+                umbral = int(v.dialUmbral.value())
 
                 _, resultado = cv2.threshold(
-                    imagen, umbral, 255, metodo
+                    imagen,
+                    umbral,
+                    255,
+                    metodo
                 )
+                kernel = int(v.spinKernel.value())
 
-                kernel = v.spinKernel.value()
-                elemento = cv2.getStructuringElement(
-                    cv2.MORPH_RECT, (kernel, kernel)
-                )
+                if kernel > 1:
 
-                resultado = cv2.morphologyEx(
-                    resultado, cv2.MORPH_OPEN, elemento
-                )
+                    elemento = cv2.getStructuringElement(
+                        cv2.MORPH_RECT,
+                        (kernel, kernel)
+                    )
+
+                    resultado = cv2.morphologyEx(
+                        resultado,
+                        cv2.MORPH_OPEN,
+                        elemento
+                    )
 
             elif operacion == "Filtro Gaussiano":
-                kernel = v.spinKernel.value()
+                kernel = max(1, int(v.spinKernel.value()))
+
+                if kernel % 2 == 0:
+                    kernel += 1
 
                 resultado = cv2.GaussianBlur(
-                    imagen, (kernel, kernel), 0
+                    imagen,
+                    (kernel, kernel),
+                    0
                 )
 
             elif operacion == "Detección de bordes":
-                resultado = cv2.Canny(imagen, 100, 200)
+                resultado = cv2.Canny(
+                    imagen,
+                    100,
+                    200
+                )
 
             elif operacion == "Ecualización de histograma":
                 orientaciones = {
@@ -878,38 +955,40 @@ class ControladorVentanas:
                     "Coronal": "coronal",
                     "Sagital": "sagital"
                 }
-
                 plano = orientaciones[
                     v.cmbPlanoEcualizacion.currentText()
                 ]
+                indice = int(v.spinBoxcorte.value())
+                cantidad = self.serie_dicom.verNumeroCortes(plano)
 
-                indice = v.spinBoxcorte.value()
-
+                if not 0 <= indice < cantidad:
+                    raise ValueError(
+                        f"El corte debe estar entre 0 y {cantidad - 1}"
+                    )
                 corte, aspecto = self.serie_dicom.verCorte(
                     plano, indice
                 )
-
                 resultado = self.serie_dicom.ecualizarCorte(corte)
 
             else:
                 return
 
-            self.imagen_procesada = resultado.copy()
-
+            self.imagen_procesada = np.ascontiguousarray(
+                resultado.copy()
+            )
             self.mostrar_corte(
                 v.lblVistaProcesada,
-                resultado
+                self.imagen_procesada
             )
-
             v.btnGuardar.setEnabled(True)
 
         except Exception as error:
+
             QMessageBox.warning(
                 self.ventana_procesamiento,
                 "Error de procesamiento",
                 str(error)
             )
-
 
     def restablecer_imagen(self):
         if self.imagen_original_procesamiento is None:
