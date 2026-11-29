@@ -36,6 +36,18 @@ class ControladorVentanas:
             marco.setLayout(QVBoxLayout())
             marco.layout().setContentsMargins(0, 0, 0, 0)
 
+        self.marcos_mat = {
+            "operaciones": self.ventana_mat.graficasOperacionesMATFrame,
+            "estadisticas": self.ventana_mat.graficasEstadisticaMATFrame
+        }
+
+        self.lienzos_mat = {}
+
+        for marco in self.marcos_mat.values():
+            marco.setLayout(QVBoxLayout())
+            marco.layout().setContentsMargins(5, 5, 5, 5)
+          
+
         self.ventana_bienvenida.comenzarButton.clicked.connect(self.abrir_login)
         self.ventana_login.loginButton.clicked.connect(self.iniciar_sesion)
 
@@ -49,6 +61,17 @@ class ControladorVentanas:
         self.ventana_csv.generarScatterButton.clicked.connect(self.generar_scatter)
         self.ventana_csv.calcularDiferenciaButton.clicked.connect(self.generar_diferencia)
         self.ventana_menu.abrirAnalisisMATButton.clicked.connect(self.abrir_mat)
+
+        self.ventana_mat.generarOperacionesMATButton.clicked.connect(self.generar_operaciones_mat)
+        self.ventana_mat.calcularEstadisticaMATButton.clicked.connect(self.generar_estadisticas_mat)
+        self.ventana_mat.claveMATComboBox.currentTextChanged.connect(self.cargar_matriz_mat)
+
+        self.ventana_mat.operacionMATComboBox.clear()
+        self.ventana_mat.operacionMATComboBox.addItems([
+            "Suma",
+            "Resta",
+            "Multiplicacion"
+        ])
 
         self.ventana_dicom.btnVolver.clicked.connect(self.ventana_dicom.close)
         self.ventana_procesamiento.btnVolver.clicked.connect(self.ventana_procesamiento.close)
@@ -170,9 +193,30 @@ class ControladorVentanas:
             QMessageBox.warning(self.ventana_menu, "Error", str(error))
 
 
+    
     def abrir_mat(self):
-        self.ventana_menu.hide()
-        self.ventana_mat.show()
+        ruta, _ = QFileDialog.getOpenFileName(
+            self.ventana_mat,
+            "Seleccionar archivo MAT",
+            "",
+            "Archivos MAT (*.mat)"
+        )
+
+        if not ruta:
+            return
+
+        try:
+            self.archivo_mat = ArchivoMAT(ruta)
+
+            combo = self.ventana_mat.claveMATComboBox
+            combo.clear()
+            combo.addItems(self.archivo_mat.verLlaves())
+
+            self.ventana_menu.hide()
+            self.ventana_mat.show()
+
+        except Exception as error:
+            QMessageBox.warning(self.ventana_menu, "Error", str(error))
 
     def mostrar_menu(self):
         self.ventana_menu.show()
@@ -250,3 +294,169 @@ class ControladorVentanas:
             "diferencia", "Diferencia interhemisférica",
             lambda ax: ax.plot(diferencia.index, diferencia.values)
         )
+
+    def cargar_matriz_mat(self, llave):
+        if not llave:
+            return
+
+        try:
+            matriz = self.archivo_mat.cargarLlave(llave)
+
+            canales = [str(i) for i in range(matriz.shape[0])]
+
+            for nombre in [
+                "canal1MATComboBox",
+                "canal2MATComboBox",
+                "canal3MATComboBox",
+                "canal4MATComboBox"
+            ]:
+                combo = getattr(self.ventana_mat, nombre)
+                combo.clear()
+                combo.addItems(canales)
+
+            for nombre in ["eje1MATComboBox", "eje2MATComboBox"]:
+                combo = getattr(self.ventana_mat, nombre)
+                combo.clear()
+                combo.addItems(["0", "1", "2"])
+
+            self.ventana_mat.rangoMinimoMATSpinBox.setMinimum(0)
+            self.ventana_mat.rangoMinimoMATSpinBox.setMaximum(matriz.shape[1] - 1)
+
+            self.ventana_mat.spinBox_2.setMinimum(0)
+            self.ventana_mat.spinBox_2.setMaximum(matriz.shape[1] - 1)
+            self.ventana_mat.spinBox_2.setValue(matriz.shape[1] - 1)
+
+        except ValueError as error:
+            QMessageBox.warning(
+                self.ventana_mat,
+                "Archivo MAT",
+                str(error)
+            )
+
+    
+    def generar_operaciones_mat(self):
+        try:
+            v = self.ventana_mat
+
+            operaciones = {
+                "suma": suma,
+                "resta": resta,
+                "multiplicacion": multiplicacion
+            }
+
+            operacion = (
+                v.operacionMATComboBox.currentText()
+                .lower()
+                .replace("ó", "o")
+            )
+
+            funcion = operaciones[operacion]
+
+            canales = [
+                int(v.canal1MATComboBox.currentText()),
+                int(v.canal2MATComboBox.currentText()),
+                int(v.canal3MATComboBox.currentText()),
+                int(v.canal4MATComboBox.currentText())
+            ]
+
+            if len(set(canales)) != 4:
+                QMessageBox.warning(
+                    v, "Error", "Selecciona cuatro canales diferentes."
+                )
+                return
+
+            tiempo, datos, resultado = self.archivo_mat.operarCanales(
+                funcion,
+                canales,
+                v.rangoMinimoMATSpinBox.value(),
+                v.spinBox_2.value()
+            )
+
+            marco = self.marcos_mat["operaciones"]
+
+            while marco.layout().count():
+                elemento = marco.layout().takeAt(0)
+                if elemento.widget():
+                    elemento.widget().deleteLater()
+
+            figura = Figure(figsize=(10, 12))
+            lienzo = FigureCanvas(figura)
+
+            for i in range(4):
+                ax = figura.add_subplot(5, 1, i + 1)
+                ax.plot(tiempo, datos[i], label=f"Canal {canales[i]}")
+                ax.set_ylabel("Amplitud (µV)")
+                ax.legend(loc="upper right")
+                ax.grid(True)
+
+            ax = figura.add_subplot(5, 1, 5)
+            ax.plot(tiempo, resultado, label=operacion.capitalize())
+            ax.set_ylabel("Resultado (µV)")
+            ax.set_xlabel("Tiempo (s)")
+            ax.legend(loc="upper right")
+            ax.grid(True)
+
+            figura.suptitle("Operación entre cuatro canales")
+            figura.tight_layout(h_pad=2.5, rect=[0, 0, 1, 0.97])
+
+            marco.layout().addWidget(lienzo)
+            self.lienzos_mat["operaciones"] = lienzo
+
+        except Exception as error:
+            QMessageBox.warning(
+                self.ventana_mat,
+                "Error en operación MAT",
+                str(error)
+            )
+
+    def generar_estadisticas_mat(self):
+        try:
+            v = self.ventana_mat
+
+            eje1 = int(v.eje1MATComboBox.currentText())
+            eje2 = int(v.eje2MATComboBox.currentText())
+
+            if eje1 == eje2:
+                QMessageBox.warning(
+                    v, "Error", "Selecciona dos ejes diferentes."
+                )
+                return
+
+            media, desviacion = self.archivo_mat.estadisticos3D(
+                eje1, eje2
+            )
+
+            v.resultadoMediaMATLabel.setText(
+                f"Forma de la media: {media.shape}"
+            )
+            v.resultadoDesviacionMATLabel.setText(
+                f"Forma de la desviación: {desviacion.shape}"
+            )
+
+            marco = self.marcos_mat["estadisticas"]
+
+            while marco.layout().count():
+                elemento = marco.layout().takeAt(0)
+                if elemento.widget():
+                    elemento.widget().deleteLater()
+
+            figura = Figure(figsize=(7, 5))
+            lienzo = FigureCanvas(figura)
+            ax = figura.add_subplot(111)
+
+            ax.boxplot(
+                [media.flatten(), desviacion.flatten()],
+                labels=["Media", "Desviación"]
+            )
+            ax.set_ylabel("Amplitud (µV)")
+            ax.set_title("Estadísticos de la matriz 3D")
+
+            figura.tight_layout()
+            marco.layout().addWidget(lienzo)
+            self.lienzos_mat["estadisticas"] = lienzo
+
+        except Exception as error:
+            QMessageBox.warning(
+                v, "Error estadístico MAT", str(error)
+            )
+
