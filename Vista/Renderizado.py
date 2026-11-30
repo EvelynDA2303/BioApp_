@@ -1,4 +1,5 @@
 import numpy as np
+import cv2
 from PyQt5.QtWidgets import QVBoxLayout
 
 
@@ -57,27 +58,21 @@ class Renderizado:
         malla.point_data['Intensidad'] = datos.ravel(order='F')
         superficie = None
         if tipo == 'Superficie':
-           
-            superficie = malla.contour([self._otsu(datos)], scalars='Intensidad')
+            # Umbral de Otsu: separa el cuerpo del fondo. El punto medio entre minimo y maximo solo captaba el 1 % mas brillante.
+            u8 = cv2.normalize(datos[::2, ::2, ::2], None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8).reshape(-1, 1)
+            t, _ = cv2.threshold(u8, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+            superficie = malla.contour([bajo + (alto - bajo) * t / 255], scalars='Intensidad')
             if superficie.n_points == 0:
                 raise ValueError('No se encontro una superficie para este umbral')
-            try:  # conservar solo el objeto mas grande (elimina fragmentos flotantes)
-                principal = superficie.connectivity('largest')
-                if principal.n_points > 0:
-                    superficie = principal if isinstance(principal, self.pv.PolyData) else principal.extract_geometry()
-            except Exception:
-                pass
-            try:
-                superficie = superficie.smooth(n_iter=25)
-            except Exception:
-                pass
+            superficie = superficie.smooth(n_iter=15)   # suaviza el escalonado de los cortes gruesos
         self.plotter.clear()
+        self.plotter.set_background('#0b1a2a')
         self.actor = None
         self.malla, self.superficie, self.tipo = malla, superficie, tipo
         if superficie is not None:
-            self.actor = self.plotter.add_mesh(superficie, color='bisque', opacity=opacidad, smooth_shading=True)
+         self.actor = self.plotter.add_mesh(superficie, color='lightgray', smooth_shading=True, opacity=opacidad)
         else:
-            self.actor = self.plotter.add_volume(malla, scalars='Intensidad', cmap='gray', opacity=np.linspace(0, opacidad, 256), clim=(bajo, alto))
+         self.actor = self.plotter.add_volume(malla, scalars='Intensidad', cmap='gray', opacity=np.linspace(0, opacidad, 256), clim=(bajo, alto), show_scalar_bar=False)
         self.plotter.reset_camera()
         self.camara_inicial = self.plotter.camera_position
         self.plotter.render()
