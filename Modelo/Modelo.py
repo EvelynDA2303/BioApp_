@@ -49,34 +49,10 @@ def multiplicacion(a, b, c, d):
 
 
 def normalizarUint8(corte):
-    """
-    Normaliza una imagen médica usando percentiles
-    para mejorar la distribución del contraste.
-    """
+    """Lleva un corte a uint8 (0 a 255) para poder mostrarlo y procesarlo con OpenCV."""
+    corte = np.nan_to_num(np.asarray(corte, dtype=np.float32))
+    return cv2.normalize(corte, None, 0, 255, cv2.NORM_MINMAX, dtype=cv2.CV_8U)
 
-    corte = np.asarray(corte, dtype=np.float32)
-
-    corte = np.nan_to_num(
-        corte,
-        nan=0.0,
-        posinf=0.0,
-        neginf=0.0
-    )
-
-    minimo = np.percentile(corte, 1)
-    maximo = np.percentile(corte, 99)
-
-    if maximo <= minimo:
-        return np.zeros(corte.shape, dtype=np.uint8)
-
-    corte = np.clip(corte, minimo, maximo)
-
-    corte = (
-        (corte - minimo) /
-        (maximo - minimo) * 255
-    )
-
-    return corte.astype(np.uint8)
 
 class ArchivoCSV:
 
@@ -469,8 +445,7 @@ class SerieDicom:
 
     def __escalar(self):
         """Escala cada corte al doble de su tamaño. El voxel en el plano queda a la mitad."""
-        self.__volumen = np.stack([cv2.resize(corte, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
-        for corte in self.__matriz])
+        self.__volumen = np.stack([cv2.resize(corte, None, fx=2, fy=2) for corte in self.__matriz])
         alto, largo, ancho = self.__voxel
         self.__voxelEscalado = (alto / 2, largo / 2, ancho)
 
@@ -525,45 +500,22 @@ class SerieDicom:
                 'Matriz original': tuple(int(n) for n in self.__matriz.shape),
                 'Volumen escalado x2': tuple(int(n) for n in self.__volumen.shape), **self.__meta}
 
-
-# ---------------- procesamiento ----------------
+    # ---------------- procesamiento ----------------
     def verCorte(self, orientacion, indice, angulo=0):
-        """Devuelve el corte corregido y su proporción física."""
+        """Devuelve (corte en uint8, aspect) del plano elegido. Si hay angulo, rota el corte."""
         eje = self.ORIENTACIONES.index(orientacion)
-
         if not 0 <= indice < self.__volumen.shape[eje]:
-            raise ValueError(
-                'El corte {} no existe en el plano {}'.format(indice, orientacion)
-            )
-
-        corte = normalizarUint8(
-            np.take(self.__volumen, indice, axis=eje)
-        )
-
+            raise ValueError('El corte {} no existe en el plano {}'.format(indice, orientacion))
+        corte = normalizarUint8(np.take(self.__volumen, indice, axis=eje))
         y, x, z = self.__voxelEscalado
         alto, ancho = [(y, x), (z, x), (z, y)][eje]
-
-        corte = cv2.resize(
-            corte,
-            (
-                corte.shape[1],
-                max(1, round(corte.shape[0] * alto / ancho))
-            )
-        )
-
         if angulo:
+            corte = cv2.resize(corte, (corte.shape[1], max(1, round(corte.shape[0] * alto / ancho))))
+            alto = ancho
             h, w = corte.shape
-
-            giro = cv2.getRotationMatrix2D(
-                ((w - 1) / 2, (h - 1) / 2),
-                angulo,
-                1
-            )
-
+            giro = cv2.getRotationMatrix2D(((w - 1) / 2, (h - 1) / 2), angulo, 1)
             corte = cv2.warpAffine(corte, giro, (w, h))
-
         return corte, alto / ancho
-
 
     def ecualizarCorte(self, corte):
         return cv2.equalizeHist(normalizarUint8(corte))
@@ -619,3 +571,4 @@ def exportarTabla(tabla, ruta):
         tabla.to_csv(ruta, index=False, encoding='utf-8-sig')
     else:
         raise ValueError('Seleccione CSV o XLSX')
+
