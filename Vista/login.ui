@@ -282,6 +282,13 @@ QPushButton:pressed {
       <height>30</height>
      </rect>
     </property>
+    <property name="styleSheet">
+     <string notr="true">QLabel#adminMassage,
+QLabel#passwordLabel {
+    color: #AAB8C9;
+    font-size: 13px;
+}</string>
+    </property>
     <property name="text">
      <string>	¿Primera vez? Contacta al administrador</string>
     </property>
