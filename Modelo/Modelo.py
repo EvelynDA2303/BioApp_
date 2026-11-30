@@ -49,10 +49,34 @@ def multiplicacion(a, b, c, d):
 
 
 def normalizarUint8(corte):
-    """Lleva un corte a uint8 (0 a 255) para poder mostrarlo y procesarlo con OpenCV."""
-    corte = np.nan_to_num(np.asarray(corte, dtype=np.float32))
-    return cv2.normalize(corte, None, 0, 255, cv2.NORM_MINMAX, dtype=cv2.CV_8U)
+    """
+    Normaliza una imagen médica usando percentiles
+    para mejorar la distribución del contraste.
+    """
 
+    corte = np.asarray(corte, dtype=np.float32)
+
+    corte = np.nan_to_num(
+        corte,
+        nan=0.0,
+        posinf=0.0,
+        neginf=0.0
+    )
+
+    minimo = np.percentile(corte, 1)
+    maximo = np.percentile(corte, 99)
+
+    if maximo <= minimo:
+        return np.zeros(corte.shape, dtype=np.uint8)
+
+    corte = np.clip(corte, minimo, maximo)
+
+    corte = (
+        (corte - minimo) /
+        (maximo - minimo) * 255
+    )
+
+    return corte.astype(np.uint8)
 
 class ArchivoCSV:
 
@@ -445,7 +469,8 @@ class SerieDicom:
 
     def __escalar(self):
         """Escala cada corte al doble de su tamaño. El voxel en el plano queda a la mitad."""
-        self.__volumen = np.stack([cv2.resize(corte, None, fx=2, fy=2) for corte in self.__matriz])
+        self.__volumen = np.stack([cv2.resize(corte, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
+        for corte in self.__matriz])
         alto, largo, ancho = self.__voxel
         self.__voxelEscalado = (alto / 2, largo / 2, ancho)
 

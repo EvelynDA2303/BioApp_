@@ -3,6 +3,7 @@ from PyQt5 import uic
 from PyQt5.QtWidgets import QMainWindow, QWidget, QDialog, QVBoxLayout, QHBoxLayout
 from PyQt5.QtCore import Qt
 import Recursos.bioapp_rc
+from PyQt5.QtWidgets import QMainWindow, QWidget, QDialog, QVBoxLayout, QHBoxLayout, QLabel
 
 
 class VentanaBienvenida(QMainWindow):
@@ -27,6 +28,16 @@ class VentanaMenuRol(QMainWindow):
 
         ruta = os.path.join(os.path.dirname(__file__), "menurol.ui")
         uic.loadUi(ruta, self)
+
+        self.usuarioTextoLabel.setGeometry(290, 14, 270, 20)
+        self.rolTextoLabel.setGeometry(290, 38, 270, 20)
+        self.ingresoTextoLabel.setGeometry(290, 62, 580, 20)
+
+        self.idUsuarioTextoLabel = QLabel(self.headerFrame)
+        self.idUsuarioTextoLabel.setGeometry(600, 14, 250, 20)
+        self.idUsuarioTextoLabel.setStyleSheet(
+            "color: #A9B8CA; font-size: 13px; background-color: transparent;"
+        )
 
 class VentanaDatosDICOM(QDialog):
     def __init__(self):

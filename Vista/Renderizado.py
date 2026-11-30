@@ -24,6 +24,7 @@ class Renderizado:
         self.malla = None
         self.superficie = None
         self.tipo = None
+        self.camara_inicial = None
 
     @staticmethod
     def _otsu(datos):
@@ -78,6 +79,8 @@ class Renderizado:
         else:
             self.actor = self.plotter.add_volume(malla, scalars='Intensidad', cmap='gray', opacity=np.linspace(0, opacidad, 256), clim=(bajo, alto))
         self.plotter.reset_camera()
+        self.camara_inicial = self.plotter.camera_position
+        self.plotter.render()
 
     def opacidad(self, valor):
         if self.actor is None:
@@ -93,7 +96,12 @@ class Renderizado:
         self.plotter.render()
 
     def restablecer(self):
-        self.plotter.reset_camera()
+        if self.camara_inicial is None:
+            return
+
+        self.plotter.camera_position = self.camara_inicial
+        self.plotter.reset_camera_clipping_range()
+        self.plotter.render()
 
     def guardar(self, ruta):
         if self.actor is None:

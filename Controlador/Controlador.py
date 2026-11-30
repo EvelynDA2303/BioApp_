@@ -2,6 +2,7 @@ import os
 import cv2
 import numpy as np
 
+from datetime import datetime
 from PyQt5.QtWidgets import (
     QMessageBox, QPushButton, QFileDialog, QVBoxLayout,
     QTableWidgetItem, QApplication
@@ -16,6 +17,7 @@ from Modelo.Modelo import (
     suma, resta, multiplicacion
 )
 from PyQt5.QtWidgets import QTableWidgetItem
+from Vista.Renderizado import Renderizado
 
 class ControladorVentanas:
     def __init__(self, ventana_bienvenida, ventana_login, base_datos, ventana_menu,
@@ -195,10 +197,12 @@ class ControladorVentanas:
             self.id_usuario = id_usuario
             self.rol_usuario = rol
 
-            self.ventana_menu.usuarioTextoLabel.setText(nombre)
-            self.ventana_menu.rolTextoLabel.setText(rol)
-            self.ventana_menu.ingresoTextoLabel.setText(fecha)
-
+            self.ventana_menu.usuarioTextoLabel.setText(f"Usuario: {nombre}")
+            self.ventana_menu.idUsuarioTextoLabel.setText(f"ID: {id_usuario}")
+            self.ventana_menu.rolTextoLabel.setText(f"Rol: {rol}")
+            self.ventana_menu.ingresoTextoLabel.setText(
+                f"Ingreso: {datetime.fromisoformat(fecha).strftime('%d/%m/%Y %H:%M:%S')}"
+            )
             if rol == "imagenes":
                 self.ventana_menu.menuStackedWidget.setCurrentWidget(
                     self.ventana_menu.paginaImagenes
@@ -232,6 +236,7 @@ class ControladorVentanas:
         self.ventana_dicom.show()
 
 
+
     def abrir_procesamiento(self):
         if self.serie_dicom is None:
             QMessageBox.warning(
@@ -241,30 +246,167 @@ class ControladorVentanas:
             )
             return
 
-        indice = self.ventana_menu.scrollCortes.value()
+        v = self.ventana_procesamiento
 
-        corte, aspecto = self.serie_dicom.verCorte(
-            self.orientacion_actual,
-            indice
-        )
+        plano = self.orientacion_actual
+        indice = self.ventana_menu.scrollCortes.value()
+        corte, aspecto = self.serie_dicom.verCorte(plano, indice)
 
         self.imagen_original_procesamiento = corte.copy()
         self.imagen_procesada = None
 
-        self.ventana_menu.hide()
-        self.ventana_procesamiento.show()
-
-        self.mostrar_corte(
-            self.ventana_procesamiento.lblVistaOriginal,
-            corte
+        v.cmbPlanoEcualizacion.setCurrentIndex(
+            self.serie_dicom.ORIENTACIONES.index(plano)
         )
+        v.spinBoxcorte.setRange(
+            0,
+            self.serie_dicom.verNumeroCortes(plano) - 1
+        )
+        v.spinBoxcorte.setValue(indice)
+        self.mostrar_corte(v.lblVistaOriginal, corte)
+        v.lblVistaProcesada.clear()
+        v.btnGuardar.setEnabled(False)
 
-        self.ventana_procesamiento.lblVistaProcesada.clear()
-        self.ventana_procesamiento.btnGuardar.setEnabled(False)
+        CONTROLES = {
+            1: [v.dialAngulo],
+            2: [
+                v.dialUmbral,
+                v.cmbMetodoBinarizacion,
+                v.spinKernel
+            ],
+            3: [v.spinKernel]
+        }
+
+        def habilitar():
+            op = v.cmbOperacion.currentIndex()
+
+            for lista in CONTROLES.values():
+                for control in lista:
+                    control.setEnabled(False)
+
+            for control in CONTROLES.get(op, []):
+                control.setEnabled(True)
+
+        v.cmbOperacion.currentIndexChanged.connect(habilitar)
+        habilitar()
+
+        self.ventana_menu.hide()
+        v.show()
+
+
 
     def abrir_3d(self):
-        self.ventana_menu.hide()
-        self.ventana_3d.show()
+        if self.serie_dicom is None:
+            QMessageBox.warning(
+                self.ventana_menu,
+                "Reconstrucción 3D",
+                "Primero debes cargar una serie DICOM."
+            )
+            return
+
+        try:
+            volumen = self.serie_dicom.verVolumen()
+            voxel = self.serie_dicom.verVoxelEscalado()
+            forma_original = self.serie_dicom.verMatriz().shape
+
+            self.ventana_3d.lblTamanoVolumen.setText(
+                f"Matriz original: {forma_original}\n"
+                f"Matriz escalada: {volumen.shape}"
+            )
+
+            renderizado = Renderizado(
+                self.ventana_3d.frameModelo3D,
+                volumen,
+                voxel
+            )
+
+            def generar():
+                renderizado.generar(
+                    self.ventana_3d.cmbTipoVisualizacion.currentText(),
+                    self.ventana_3d.cmbCalidad.currentIndex(),
+                    self.ventana_3d.sldOpacidad.value() / 100
+                )
+
+            def cambiar_opacidad(valor):
+                renderizado.opacidad(valor / 100)
+
+            def guardar():
+                if renderizado.actor is None:
+                    QMessageBox.warning(
+                        self.ventana_3d,
+                        "Guardar modelo",
+                        "Primero debes generar la reconstrucción."
+                    )
+                    return
+
+                extension = (
+                    ".vtp" if renderizado.superficie is not None else ".vti"
+                )
+
+                ruta, _ = QFileDialog.getSaveFileName(
+                    self.ventana_3d,
+                    "Guardar modelo 3D",
+                    "",
+                    f"Modelo (*{extension})"
+                )
+
+                if ruta:
+                    if not ruta.lower().endswith(extension):
+                        ruta += extension
+
+                    renderizado.guardar(ruta)
+
+            self.ventana_3d.btnGenerar3D.clicked.connect(generar)
+            self.ventana_3d.sldOpacidad.valueChanged.connect(cambiar_opacidad)
+            self.ventana_3d.btnRestablecer3D.clicked.connect(
+                renderizado.restablecer
+            )
+            self.ventana_3d.btnGuardar3D.clicked.connect(guardar)
+
+            self.ventana_3d.exec_()
+
+        except ImportError:
+            QMessageBox.critical(
+                self.ventana_menu,
+                "Dependencias faltantes",
+                "La reconstrucción 3D necesita pyvista, pyvistaqt y vtk.\n"
+                "Instálalos con:\n"
+                "python -m pip install pyvista pyvistaqt vtk"
+            )
+
+        except Exception as error:
+            QMessageBox.critical(
+                self.ventana_menu,
+                "Error en reconstrucción 3D",
+                str(error)
+            )
+
+        finally:
+            if 'renderizado' in locals():
+
+                try:
+                    self.ventana_3d.btnGenerar3D.clicked.disconnect(generar)
+                except (TypeError, RuntimeError):
+                    pass
+
+                try:
+                    self.ventana_3d.sldOpacidad.valueChanged.disconnect(cambiar_opacidad)
+                except (TypeError, RuntimeError):
+                    pass
+
+                try:
+                    self.ventana_3d.btnRestablecer3D.clicked.disconnect(
+                        renderizado.restablecer
+                    )
+                except (TypeError, RuntimeError):
+                    pass
+
+                try:
+                    self.ventana_3d.btnGuardar3D.clicked.disconnect(guardar)
+                except (TypeError, RuntimeError):
+                    pass
+
+                renderizado.cerrar()
 
 
     def abrir_csv(self):
@@ -696,6 +838,7 @@ class ControladorVentanas:
             "Error al cargar",
             str(e)
         )
+
     def mostrar_vistas_dicom(self):
         orientaciones = {
             "transversal": self.ventana_menu.vistaAxialLabel,
@@ -706,28 +849,19 @@ class ControladorVentanas:
         for orientacion, label in orientaciones.items():
             cantidad = self.serie_dicom.verNumeroCortes(orientacion)
             indice = cantidad // 2
-
-            corte, aspecto = self.serie_dicom.verCorte(
-                orientacion, indice
-            )
-
+            corte, aspecto = self.serie_dicom.verCorte(orientacion, indice)
             self.mostrar_corte(label, corte)
 
         self.orientacion_actual = "transversal"
-
         self.ventana_menu.btnAxial.setChecked(True)
 
         cantidad = self.serie_dicom.verNumeroCortes("transversal")
-
         self.ventana_menu.scrollCortes.setRange(0, cantidad - 1)
+        self.ventana_menu.scrollCortes.setValue(cantidad // 2)
         self.cambiar_corte(cantidad // 2)
 
-        self.ventana_menu.indiceCorteLabel.setText(
-            str(cantidad // 2)
-        )
-
-
     def mostrar_corte(self, label, corte):
+        corte = np.ascontiguousarray(corte, dtype=np.uint8)
         alto, ancho = corte.shape
 
         imagen = QImage(
@@ -738,53 +872,49 @@ class ControladorVentanas:
             QImage.Format_Grayscale8
         ).copy()
 
-
         pixmap = QPixmap.fromImage(imagen)
 
+        label.setAlignment(Qt.AlignCenter)
         label.setPixmap(
             pixmap.scaled(
-                label.width(),
-                label.height(),
+                label.size(),
                 Qt.KeepAspectRatio,
                 Qt.SmoothTransformation
             )
         )
+
     def cambiar_orientacion(self, orientacion):
         if self.serie_dicom is None:
             return
 
         self.orientacion_actual = orientacion
-
         cantidad = self.serie_dicom.verNumeroCortes(orientacion)
 
         self.ventana_menu.scrollCortes.setRange(0, cantidad - 1)
-
         indice = cantidad // 2
+
         self.ventana_menu.scrollCortes.setValue(indice)
-
         self.cambiar_corte(indice)
-
 
     def cambiar_corte(self, indice):
         if self.serie_dicom is None:
             return
 
-        orientaciones = {
+        etiquetas = {
             "transversal": self.ventana_menu.vistaAxialLabel,
             "coronal": self.ventana_menu.vistaCoronalLabel,
             "sagital": self.ventana_menu.vistaSagitalLabel
         }
-
-        label = orientaciones[self.orientacion_actual]
 
         corte, aspecto = self.serie_dicom.verCorte(
             self.orientacion_actual,
             indice
         )
 
-        self.mostrar_corte(label, corte)
-
-        self.ventana_menu.indiceCorteLabel.setText(str(indice))
+        self.mostrar_corte(etiquetas[self.orientacion_actual], corte)
+        self.ventana_menu.indiceCorteLabel.setText(
+            str(indice + 1)
+        )
 
     def mostrar_datos_dicom(self):
         if self.serie_dicom is None:
@@ -799,7 +929,6 @@ class ControladorVentanas:
         meta = datos
 
         ventana = self.ventana_dicom
-
         ventana.txtNombre.setText(str(self.serie_dicom.verPaciente()))
         ventana.txtIdentificacion.setText(str(meta.get("PatientID", "No disponible")))
         ventana.txtSexo.setText(str(meta.get("PatientSex", "No disponible")))
@@ -840,150 +969,104 @@ class ControladorVentanas:
         ventana.show()
 
     def actualizar_control_angulo(self, valor):
-        v = self.ventana_procesamiento
-
-        v.valorAnguloLabel.setText(f"{valor}°")
-
-        if v.cmbOperacion.currentText() == "Rotación":
-            self.aplicar_procesamiento()
-
+        self.ventana_procesamiento.valorAnguloLabel.setText(
+            f"{valor}°"
+        )
+        self.aplicar_procesamiento()
 
     def actualizar_control_umbral(self, valor):
-        v = self.ventana_procesamiento
-
-        v.valorUmbral.setText(str(valor))
-
-        if v.cmbOperacion.currentText() == "Umbralización":
-            self.aplicar_procesamiento()
-
+        self.ventana_procesamiento.valorUmbral.setText(str(valor))
+        self.aplicar_procesamiento()
 
     def actualizar_procesamiento_en_vivo(self, *args):
-        if self.imagen_original_procesamiento is not None:
-            self.aplicar_procesamiento()
+        self.aplicar_procesamiento()
 
     def aplicar_procesamiento(self):
+        if self.serie_dicom is None:
+            return
+
         try:
             v = self.ventana_procesamiento
+
+            plano = self.serie_dicom.ORIENTACIONES[
+                v.cmbPlanoEcualizacion.currentIndex()
+            ]
+
+            indice = v.spinBoxcorte.value()
+            corte, aspecto = self.serie_dicom.verCorte(
+                plano,
+                indice
+            )
+
             operacion = v.cmbOperacion.currentText()
-            imagen = self.imagen_original_procesamiento.copy()
+            resultado = corte.copy()
 
             if operacion == "Escala de grises":
-                resultado = imagen.copy()
+                resultado = corte.copy()
 
             elif operacion == "Rotación":
-                angulo = float(v.dialAngulo.value())
-                alto, ancho = imagen.shape
-                centro = (ancho / 2, alto / 2)
-                matriz = cv2.getRotationMatrix2D(
-                    centro, angulo, 1.0
-                )
-
-                coseno = abs(matriz[0, 0])
-                seno = abs(matriz[0, 1])
-                nuevo_ancho = int(alto * seno + ancho * coseno)
-
-                nuevo_alto = int(alto * coseno + ancho * seno)
-
-                matriz[0, 2] += nuevo_ancho / 2 - centro[0]
-                matriz[1, 2] += nuevo_alto / 2 - centro[1]
-
-                resultado = cv2.warpAffine(
-                    imagen,
-                    matriz,
-                    (nuevo_ancho, nuevo_alto),
-                    flags=cv2.INTER_LINEAR,
-                    borderValue=0
+                resultado, aspecto = self.serie_dicom.verCorte(
+                    plano,
+                    indice,
+                    v.dialAngulo.value()
                 )
 
             elif operacion == "Umbralización":
+                metodos = [
+                    cv2.THRESH_BINARY,
+                    cv2.THRESH_BINARY_INV,
+                    cv2.THRESH_TOZERO,
+                    cv2.THRESH_TOZERO_INV,
+                    cv2.THRESH_TRUNC
+                ]
 
-                metodos = {
-                    "Binaria": cv2.THRESH_BINARY,
-                    "Binaria invertida": cv2.THRESH_BINARY_INV,
-                    "A cero": cv2.THRESH_TOZERO,
-                    "A cero invertida": cv2.THRESH_TOZERO_INV,
-                    "Truncar": cv2.THRESH_TRUNC
-                }
+                kernel = v.spinKernel.value()
 
-                nombre_metodo = v.cmbMetodoBinarizacion.currentText()
-                metodo = metodos[nombre_metodo]
-                umbral = int(v.dialUmbral.value())
+                if kernel % 2 == 0:
+                    kernel += 1
 
-                _, resultado = cv2.threshold(
-                    imagen,
-                    umbral,
-                    255,
-                    metodo
+                resultado = self.serie_dicom.segmentarCorte(
+                    corte,
+                    v.dialUmbral.value(),
+                    kernel,
+                    metodos[v.cmbMetodoBinarizacion.currentIndex()]
                 )
-                kernel = int(v.spinKernel.value())
-
-                if kernel > 1:
-
-                    elemento = cv2.getStructuringElement(
-                        cv2.MORPH_RECT,
-                        (kernel, kernel)
-                    )
-
-                    resultado = cv2.morphologyEx(
-                        resultado,
-                        cv2.MORPH_OPEN,
-                        elemento
-                    )
 
             elif operacion == "Filtro Gaussiano":
-                kernel = max(1, int(v.spinKernel.value()))
+                kernel = v.spinKernel.value()
 
                 if kernel % 2 == 0:
                     kernel += 1
 
                 resultado = cv2.GaussianBlur(
-                    imagen,
+                    corte,
                     (kernel, kernel),
                     0
                 )
 
             elif operacion == "Detección de bordes":
-                resultado = cv2.Canny(
-                    imagen,
-                    100,
-                    200
-                )
+                resultado = cv2.Canny(corte, 50, 150)
 
             elif operacion == "Ecualización de histograma":
-                orientaciones = {
-                    "Axial": "transversal",
-                    "Coronal": "coronal",
-                    "Sagital": "sagital"
-                }
-                plano = orientaciones[
-                    v.cmbPlanoEcualizacion.currentText()
-                ]
-                indice = int(v.spinBoxcorte.value())
-                cantidad = self.serie_dicom.verNumeroCortes(plano)
-
-                if not 0 <= indice < cantidad:
-                    raise ValueError(
-                        f"El corte debe estar entre 0 y {cantidad - 1}"
-                    )
-                corte, aspecto = self.serie_dicom.verCorte(
-                    plano, indice
-                )
                 resultado = self.serie_dicom.ecualizarCorte(corte)
-
-            else:
-                return
 
             self.imagen_procesada = np.ascontiguousarray(
                 resultado.copy()
             )
+
+            self.mostrar_corte(
+                v.lblVistaOriginal,
+                corte
+            )
+
             self.mostrar_corte(
                 v.lblVistaProcesada,
                 self.imagen_procesada
             )
+
             v.btnGuardar.setEnabled(True)
 
         except Exception as error:
-
             QMessageBox.warning(
                 self.ventana_procesamiento,
                 "Error de procesamiento",
@@ -991,21 +1074,32 @@ class ControladorVentanas:
             )
 
     def restablecer_imagen(self):
-        if self.imagen_original_procesamiento is None:
-            return
+        v = self.ventana_procesamiento
+
+        v.dialAngulo.setValue(0)
+        v.dialUmbral.setValue(0)
+        v.spinKernel.setValue(3)
+        v.cmbOperacion.setCurrentIndex(0)
+        v.cmbMetodoBinarizacion.setCurrentIndex(0)
 
         self.imagen_procesada = None
 
-        self.mostrar_corte(
-            self.ventana_procesamiento.lblVistaProcesada,
-            self.imagen_original_procesamiento
-        )
+        if self.imagen_original_procesamiento is not None:
+            self.mostrar_corte(
+                v.lblVistaProcesada,
+                self.imagen_original_procesamiento
+            )
 
-        self.ventana_procesamiento.btnGuardar.setEnabled(False)
+        v.btnGuardar.setEnabled(False)
 
 
     def guardar_imagen(self):
         if self.imagen_procesada is None:
+            QMessageBox.warning(
+                self.ventana_procesamiento,
+                "Sin imagen",
+                "Primero debe aplicar un procesamiento."
+            )
             return
 
         ruta, _ = QFileDialog.getSaveFileName(
@@ -1015,20 +1109,21 @@ class ControladorVentanas:
             "Imagen PNG (*.png)"
         )
 
-        if ruta:
-            if not ruta.lower().endswith(".png"):
-                ruta += ".png"
+        if not ruta:
+            return
 
-            if cv2.imwrite(ruta, self.imagen_procesada):
-                QMessageBox.information(
-                    self.ventana_procesamiento,
-                    "Imagen guardada",
-                    "La imagen se guardó correctamente."
-                )
-            else:
-                QMessageBox.warning(
-                    self.ventana_procesamiento,
-                    "Error",
-                    "No fue posible guardar la imagen."
-                )
+        if not ruta.lower().endswith(".png"):
+            ruta += ".png"
 
+        if cv2.imwrite(ruta, self.imagen_procesada):
+            QMessageBox.information(
+                self.ventana_procesamiento,
+                "Imagen guardada",
+                "La imagen se guardó correctamente."
+            )
+        else:
+            QMessageBox.warning(
+                self.ventana_procesamiento,
+                "Error",
+                "No fue posible guardar la imagen."
+            )
