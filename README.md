@@ -42,6 +42,6 @@ python main.py
 ## Estudiantes
 
 - Jhoan Tapasco - 1059695863
-- Valentina Cubillos - 
+- Valentina Cubillos - 1117511690
 - Carolina Gomez - 1025888327
 - Evelyn Toro - 1120098316
