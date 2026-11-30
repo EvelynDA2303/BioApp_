@@ -2,8 +2,6 @@ import numpy as np
 import cv2
 from PyQt5.QtWidgets import QVBoxLayout
 
-
-# Esta clase se encarga de presentar el volumen entregado por el modelo.
 class Renderizado:
     def __init__(self, contenedor, volumen, voxel):
         import pyvista as pv
@@ -25,7 +23,6 @@ class Renderizado:
         self.malla = None
         self.superficie = None
         self.tipo = None
-        self.camara_inicial = None
 
     @staticmethod
     def _otsu(datos):
@@ -74,8 +71,6 @@ class Renderizado:
         else:
          self.actor = self.plotter.add_volume(malla, scalars='Intensidad', cmap='gray', opacity=np.linspace(0, opacidad, 256), clim=(bajo, alto), show_scalar_bar=False)
         self.plotter.reset_camera()
-        self.camara_inicial = self.plotter.camera_position
-        self.plotter.render()
 
     def opacidad(self, valor):
         if self.actor is None:
@@ -91,12 +86,7 @@ class Renderizado:
         self.plotter.render()
 
     def restablecer(self):
-        if self.camara_inicial is None:
-            return
-
-        self.plotter.camera_position = self.camara_inicial
-        self.plotter.reset_camera_clipping_range()
-        self.plotter.render()
+        self.plotter.reset_camera()
 
     def guardar(self, ruta):
         if self.actor is None:
