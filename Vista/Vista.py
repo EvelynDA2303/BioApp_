@@ -4,7 +4,6 @@ from PyQt5.QtWidgets import QMainWindow, QWidget, QDialog
 import Recursos.bioapp_rc
 from Vista.Renderizado import Renderizado
 
-# Cada clase carga el diseño original elaborado por el grupo en Qt Designer (archivos .ui).
 CARPETA = os.path.dirname(__file__)
 
 
